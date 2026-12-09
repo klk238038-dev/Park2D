@@ -1,0 +1,2176 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Парк 2D</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; font-family: 'Arial Rounded MT Bold', 'Segoe UI', sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; }
+  svg { width: 100vw; height: 100vh; display: block; }
+  #lobbySvg path { fill: rgba(109, 76, 65, 0.4); stroke: #8D6E63; stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; transition: fill 0.15s ease, stroke 0.15s ease; }
+  #lobbySvg text { font-family: 'Arial Rounded MT Bold', 'Segoe UI', sans-serif; font-weight: 900; font-size: 22px; fill: #fff; letter-spacing: 4px; text-shadow: 2px 2px 0px #3E2723; pointer-events: none; }
+  .inv-label { font-size: 18px !important; letter-spacing: 2px !important; }
+  .plaque { fill: rgba(255,255,255,0.2); stroke: rgba(255,255,255,0.4); stroke-width: 2; transition: fill 0.15s ease, stroke 0.15s ease; }
+  .btn-zone { cursor: pointer; outline: none; transform-box: fill-box; transform-origin: center; transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .btn-zone:hover .plaque { fill: rgba(255,255,255,0.35); stroke: #fff; }
+  .btn-zone:hover path { fill: rgba(141,110,99,0.6); }
+  .btn-zone.pressed { transform: scale(0.96); }
+  .tree { fill: #388E3C; }
+  .tree-shadow { fill: #1B5E20; opacity: 0.5; }
+
+  .lobby-hud {
+    position: fixed; top: 12px; right: 12px; z-index: 12;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .lobby-pill {
+    background: rgba(20, 28, 22, 0.88); border: 2px solid #FFD54F; color: #FFE082;
+    padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 900;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  .reset-save-btn {
+    background: rgba(239, 83, 80, 0.22); border: 1px solid rgba(239, 83, 80, 0.6);
+    color: #FFCDD2; padding: 6px 10px; border-radius: 999px; font-size: 11px;
+    font-weight: 800; cursor: pointer; font-family: inherit;
+  }
+  .reset-save-btn:hover { background: rgba(239, 83, 80, 0.36); }
+
+  /* Модальные окна */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+    display: none; align-items: center; justify-content: center;
+    padding: 16px; overflow-y: auto; z-index: 20;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-backdrop.sub-open { z-index: 30; }
+  .game-modal {
+    width: 100%; max-width: 440px; max-height: 88vh; overflow-y: auto;
+    background: #263238; border: 3px solid #8D6E63; border-radius: 16px;
+    padding: 18px; color: #fff; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+  .game-modal.inv-wide { max-width: 680px; }
+  .game-modal.maps-wide { max-width: 620px; }
+  .modal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .modal-title { font-size: 20px; font-weight: 900; letter-spacing: 2px; margin: 0; }
+  .coins-badge {
+    background: rgba(255, 213, 79, 0.16); border: 1px solid #FFD54F; color: #FFE082;
+    padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  }
+  .close-btn {
+    background: rgba(255,255,255,0.12); border: none; color: #fff;
+    width: 32px; height: 32px; border-radius: 8px; font-size: 18px; font-weight: 900; cursor: pointer;
+  }
+  .close-btn:hover { background: rgba(255,255,255,0.22); }
+  .rates-list { display: grid; gap: 6px; background: rgba(0,0,0,0.25); padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 14px; }
+  .rate-row { display: flex; justify-content: space-between; font-weight: 700; }
+
+  /* Цвета редкостей */
+  .r-common { color: #CFD8DC; border-color: rgba(207, 216, 220, 0.45) !important; }
+  .r-uncommon { color: #81C784; border-color: rgba(129, 199, 132, 0.45) !important; }
+  .r-rare { color: #64B5F6; border-color: rgba(100, 181, 246, 0.45) !important; }
+  .r-epic { color: #BA68C8; border-color: rgba(186, 104, 200, 0.45) !important; }
+  .r-legendary { color: #FFD54F; border-color: rgba(255, 213, 79, 0.55) !important; }
+
+  .summon-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .roll-btn {
+    border: none; border-radius: 10px; padding: 11px 10px; font-family: inherit;
+    font-size: 14px; font-weight: 900; color: #1b1b1b; background: #FFD54F; cursor: pointer;
+    transition: transform 0.1s ease, filter 0.15s ease;
+  }
+  .roll-btn:hover { filter: brightness(1.06); }
+  .roll-btn:active { transform: scale(0.97); }
+  .roll-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .results-box {
+    min-height: 68px; max-height: 150px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    background: rgba(0,0,0,0.3); border-radius: 10px; padding: 10px;
+    display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start;
+  }
+  .result-chip { padding: 5px 9px; border-radius: 8px; background: rgba(255,255,255,0.1); border: 1px solid transparent; font-size: 13px; font-weight: 800; }
+
+  /* Инвентарь */
+  .inv-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; }
+  @media (max-width: 600px) { .inv-grid { grid-template-columns: 1fr; } }
+  .inv-panel {
+    background: rgba(0,0,0,0.28); border-radius: 12px; padding: 10px; min-height: 160px;
+    overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 8px;
+  }
+  .inv-panel-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #CFD8DC; font-weight: 800; margin-bottom: 2px; }
+  .inv-item-btn {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.07); color: inherit; font-family: inherit;
+    font-size: 14px; font-weight: 800; cursor: pointer; text-align: left;
+    transition: background 0.12s ease, border-color 0.12s ease;
+  }
+  .inv-item-btn:hover { background: rgba(255,255,255,0.16); }
+  .inv-item-sub { font-size: 11px; opacity: 0.85; font-weight: 700; margin-top: 2px; }
+  .equipped-slot {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 8px 10px; border-radius: 9px; background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,213,79,0.28); font-size: 13px; font-weight: 800;
+  }
+  .unequip-btn { border: none; border-radius: 7px; padding: 5px 9px; background: #EF5350; color: #fff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; flex-shrink: 0; }
+  .unequip-btn:hover { filter: brightness(1.08); }
+
+  /* Окно статистики предмета */
+  .stats-box { background: rgba(0,0,0,0.28); border-radius: 10px; padding: 12px; margin-bottom: 14px; display: grid; gap: 8px; font-size: 14px; }
+  .stat-line { display: flex; justify-content: space-between; gap: 12px; font-weight: 700; }
+  .stat-label { text-align: left; flex-shrink: 0; }
+  .stat-val { text-align: right; color: #ECEFF1; }
+  .equip-btn {
+    width: 100%; border: none; border-radius: 10px; padding: 12px; font-family: inherit;
+    font-size: 15px; font-weight: 900; color: #1b1b1b; background: #81C784; cursor: pointer;
+    transition: transform 0.1s ease, filter 0.15s ease;
+  }
+  .equip-btn:hover { filter: brightness(1.06); }
+  .equip-btn:active { transform: scale(0.98); }
+  .equip-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* Выбор карт и сложности */
+  .maps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .map-card {
+    border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.28); border-radius: 12px;
+    padding: 12px; color: #fff; font-family: inherit; text-align: left; cursor: pointer;
+    display: flex; flex-direction: column; gap: 6px;
+    transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+  .map-card:hover { background: rgba(255,255,255,0.12); border-color: #FFD54F; transform: translateY(-2px); }
+  .map-name { font-size: 14px; font-weight: 900; color: #FFE082; }
+  .map-desc { font-size: 12px; color: #CFD8DC; line-height: 1.3; }
+  .map-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 800; }
+  .map-level { color: #FF8A65; }
+  .map-reward { color: #FFD54F; }
+
+  .diff-list { display: grid; gap: 10px; }
+  .diff-btn {
+    border: none; border-radius: 12px; padding: 13px 14px; font-family: inherit;
+    font-size: 14px; font-weight: 900; cursor: pointer; display: flex;
+    justify-content: space-between; align-items: center; gap: 8px; color: #111;
+    transition: transform 0.1s ease, filter 0.15s ease;
+  }
+  .diff-btn:hover { filter: brightness(1.06); }
+  .diff-btn:active { transform: scale(0.98); }
+  .d-easy { background: #81C784; }
+  .d-normal { background: #FFD54F; }
+  .d-hard { background: #EF5350; color: #fff; }
+
+  /* Лобби бесконечного режима */
+  .endless-lobby {
+    position: fixed; inset: 0; background: #182227; display: none;
+    grid-template-columns: 1.35fr 1fr; gap: 16px; padding: 18px; z-index: 16; color: #fff;
+  }
+  .endless-lobby.active { display: grid; }
+  @media (max-width: 720px) {
+    .endless-lobby { grid-template-columns: 1fr; overflow-y: auto; }
+  }
+  .endless-left {
+    background: rgba(0, 0, 0, 0.32); border: 2px solid #455A64; border-radius: 16px;
+    padding: 14px; display: flex; flex-direction: column; min-height: 0;
+  }
+  .endless-left-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 10px;
+  }
+  .endless-left-title { font-size: 18px; font-weight: 900; letter-spacing: 1px; color: #FFE082; margin: 0; }
+  .top100-scroll {
+    flex: 1; min-height: 180px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    display: flex; flex-direction: column; gap: 6px; padding-right: 4px;
+  }
+  .top-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 8px 12px; border-radius: 9px; background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08); font-size: 13px; font-weight: 800;
+  }
+  .top-row.me {
+    background: rgba(255, 213, 79, 0.16); border-color: #FFD54F; color: #FFE082;
+  }
+  .top-rank { color: #90A4AE; min-width: 42px; }
+  .top-row.me .top-rank { color: #FFD54F; }
+  .top-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top-wave { color: #81C784; font-weight: 900; }
+
+  .endless-right {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+  }
+  .endless-top-panel {
+    background: rgba(0, 0, 0, 0.32); border: 2px solid #455A64; border-radius: 16px;
+    padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .endless-nick-label { font-size: 12px; color: #B0BEC5; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+  .endless-nick-val { font-size: 18px; font-weight: 900; color: #fff; }
+  .set-nick-btn {
+    border: none; border-radius: 10px; padding: 11px 14px; font-family: inherit;
+    font-size: 14px; font-weight: 900; background: #64B5F6; color: #0d1b2a; cursor: pointer;
+  }
+  .set-nick-btn:hover { filter: brightness(1.06); }
+
+  .endless-bottom-panel {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  }
+  .reward-view-btn {
+    border: 2px solid rgba(255, 213, 79, 0.45); border-radius: 14px; padding: 14px 12px;
+    font-family: inherit; font-size: 14px; font-weight: 900; background: rgba(255, 213, 79, 0.14);
+    color: #FFE082; cursor: pointer;
+  }
+  .reward-view-btn:hover { background: rgba(255, 213, 79, 0.24); }
+  .play-endless-btn {
+    border: none; border-radius: 14px; padding: 14px 12px;
+    font-family: inherit; font-size: 16px; font-weight: 900; background: #81C784;
+    color: #111; cursor: pointer;
+  }
+  .play-endless-btn:hover { filter: brightness(1.06); }
+
+  .nick-input {
+    width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 10px;
+    border: 2px solid #546E7A; background: #182227; color: #fff; font-family: inherit;
+    font-size: 15px; font-weight: 800; margin-bottom: 12px; outline: none;
+  }
+  .nick-input:focus { border-color: #FFD54F; }
+
+  /* Экран боя */
+  .battle-screen { position: fixed; inset: 0; background: #141d15; display: none; flex-direction: column; z-index: 15; }
+  .battle-screen.active { display: flex; }
+  .battle-hud {
+    background: rgba(24, 32, 26, 0.95); border-bottom: 2px solid #5D4037; padding: 8px 12px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; color: #fff; font-size: 12px; font-weight: 800; z-index: 2;
+  }
+  .hud-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .hud-pill { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 5px 9px; }
+  .hud-hp { color: #FF8A80; border-color: rgba(255, 138, 128, 0.45); }
+  .hud-cap { color: #FFE082; border-color: rgba(255, 224, 130, 0.45); }
+  .hud-money { color: #A5D6A7; border-color: rgba(165, 214, 167, 0.5); }
+  .hud-btn { border: none; border-radius: 8px; padding: 6px 10px; font-family: inherit; font-size: 12px; font-weight: 900; cursor: pointer; background: #FFD54F; color: #1b1b1b; }
+  .hud-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .hud-btn.secondary { background: rgba(255,255,255,0.15); color: #fff; }
+  .autoskip-label {
+    display: inline-flex; align-items: center; gap: 5px; background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 5px 9px; cursor: pointer;
+  }
+  .unit-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .picker-tag { font-size: 11px; color: #CFD8DC; font-weight: 800; }
+  .pick-unit-btn {
+    border: 2px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 5px 8px;
+    background: rgba(0,0,0,0.35); color: #fff; font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer;
+  }
+  .pick-unit-btn.selected { border-color: #FFD54F; background: rgba(255, 213, 79, 0.22); box-shadow: 0 0 0 1px #FFD54F; }
+  .battle-svg-wrap { flex: 1; min-height: 0; width: 100%; position: relative; }
+  .battle-svg-wrap svg { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .battle-toast {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    background: rgba(20, 20, 20, 0.9); border: 1px solid rgba(255,255,255,0.25); color: #fff;
+    padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
+    pointer-events: none; white-space: nowrap; z-index: 3;
+  }
+  .battle-toast:empty { display: none; }
+
+  /* Панель прокачки */
+  .tower-upgrade-bar {
+    display: none; background: rgba(26, 35, 42, 0.97); border-top: 2px solid #64B5F6;
+    padding: 10px 14px; color: #fff; z-index: 4; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: 10px;
+  }
+  .tower-upgrade-bar.open { display: flex; }
+  .tower-stats-row { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; font-weight: 800; }
+  .tower-actions-row { display: flex; align-items: center; gap: 8px; }
+  .upgrade-tower-btn { border: none; border-radius: 9px; padding: 8px 14px; font-family: inherit; font-size: 13px; font-weight: 900; background: #64B5F6; color: #0d1b2a; cursor: pointer; }
+  .upgrade-tower-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .sell-tower-btn { border: none; border-radius: 9px; padding: 8px 12px; font-family: inherit; font-size: 12px; font-weight: 900; background: #EF5350; color: #fff; cursor: pointer; }
+
+  .status-note { margin-top: 8px; font-size: 12px; color: #B0BEC5; min-height: 16px; }
+</style>
+</head>
+<body>
+<div class="lobby-hud" id="lobbyHud">
+  <span class="lobby-pill" id="lobbyCoinsBadge">Монеты: 0</span>
+  <button type="button" class="reset-save-btn" id="resetSaveBtn">Сброс сейва</button>
+</div>
+
+<svg id="lobbySvg" viewBox="0 0 960 600" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="960" height="600" fill="#2E7D32" />
+  <g fill="#4CAF50" opacity="0.4">
+    <circle cx="100" cy="100" r="15"/><circle cx="300" cy="200" r="10"/><circle cx="700" cy="150" r="12"/>
+    <circle cx="850" cy="400" r="18"/><circle cx="200" cy="450" r="14"/><circle cx="600" cy="500" r="16"/><circle cx="450" cy="350" r="8"/>
+  </g>
+  <g>
+    <circle cx="250" cy="300" r="45" class="tree-shadow"/><circle cx="250" cy="290" r="45" class="tree"/>
+    <circle cx="700" cy="250" r="55" class="tree-shadow"/><circle cx="700" cy="240" r="55" class="tree"/>
+    <circle cx="480" cy="500" r="50" class="tree-shadow"/><circle cx="480" cy="490" r="50" class="tree"/>
+  </g>
+
+  <g class="btn-zone" data-action="inventory">
+    <path d="M0 0 H140 V76 H0"/>
+    <rect x="16" y="14" width="108" height="48" rx="8" class="plaque"/>
+    <text x="70" y="40" text-anchor="middle" dominant-baseline="middle" class="inv-label">ИНВ</text>
+  </g>
+  <g class="btn-zone" data-action="normal">
+    <path d="M0 105 H125 V470 H0"/>
+    <rect x="25" y="205" width="75" height="165" rx="8" class="plaque"/>
+    <text x="62.5" y="287" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 62.5 287)">ОБЫЧНЫЙ</text>
+  </g>
+  <g class="btn-zone" data-action="endless">
+    <path d="M960 105 H835 V470 H960"/>
+    <rect x="855" y="165" width="80" height="245" rx="8" class="plaque"/>
+    <text x="897.5" y="287.5" text-anchor="middle" dominant-baseline="middle" transform="rotate(90 897.5 287.5)">БЕСКОНЕЧНЫЙ</text>
+  </g>
+  <g class="btn-zone" data-action="summon">
+    <path d="M 375 0 A 105 135 0 0 0 585 0"/>
+    <rect x="405" y="15" width="150" height="50" rx="8" class="plaque"/>
+    <text x="480" y="42" text-anchor="middle" dominant-baseline="middle">ПРИЗЫВ</text>
+  </g>
+</svg>
+
+<div class="endless-lobby" id="endlessLobby">
+  <div class="endless-left">
+    <div class="endless-left-header">
+      <h2 class="endless-left-title">ТОП 1–100</h2>
+      <button type="button" class="hud-btn secondary" id="exitEndlessLobbyBtn">В меню</button>
+    </div>
+    <div class="top100-scroll" id="top100List"></div>
+  </div>
+  <div class="endless-right">
+    <div class="endless-top-panel">
+      <div class="endless-nick-label">Ваш ник</div>
+      <div class="endless-nick-val" id="endlessNickDisplay">Игрок</div>
+      <button type="button" class="set-nick-btn" id="openSetNickBtn">Ник задать</button>
+    </div>
+    <div class="endless-bottom-panel">
+      <button type="button" class="reward-view-btn" id="openEndlessRewardBtn">Посмотреть награду</button>
+      <button type="button" class="play-endless-btn" id="startEndlessPlayBtn">Играть</button>
+    </div>
+  </div>
+</div>
+
+<div class="battle-screen" id="battleScreen">
+  <div class="battle-hud">
+    <div class="hud-group">
+      <button type="button" class="hud-btn secondary" id="exitBattleBtn">В меню</button>
+      <span class="hud-pill" id="waveBadge">Волна 1 / 5</span>
+      <span class="hud-pill" id="waitTimerBadge">Старт через 20с</span>
+      <button type="button" class="hud-btn" id="skipWaveBtn">Скип</button>
+      <label class="autoskip-label">
+        <input type="checkbox" id="autoSkipToggle">
+        <span>Автоскип</span>
+      </label>
+      <span class="hud-pill hud-hp" id="baseHpBadge">ХП базы: 100</span>
+      <span class="hud-pill" id="monstersCountBadge">Монстры: 0</span>
+      <span class="hud-pill hud-cap" id="unitCapBadge">Персонажи: 0 / 15</span>
+      <span class="hud-pill hud-money" id="battleMoneyBadge">Деньги: $200</span>
+    </div>
+    <div class="hud-group">
+      <div class="unit-picker" id="battleUnitPicker"></div>
+    </div>
+  </div>
+  <div class="battle-svg-wrap">
+    <svg id="battleSvg" viewBox="0 0 960 600" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <rect id="battleBgRect" width="960" height="600" fill="#2E7D32" />
+      <g id="battleGridLayer"></g>
+      <g id="battlePathLayer"></g>
+      <g id="battleStaticObstaclesLayer"></g>
+      <g id="battleRangeLayer"></g>
+      <g id="battleForbiddenLayer"></g>
+      <g id="battleUnitsLayer"></g>
+      <g id="battleFxLayer"></g>
+      <g id="battleEnemiesLayer"></g>
+    </svg>
+    <div class="battle-toast" id="battleToast"></div>
+  </div>
+  <div class="tower-upgrade-bar" id="towerUpgradeBar">
+    <div class="tower-stats-row" id="towerStatsRow"></div>
+    <div class="tower-actions-row">
+      <button type="button" class="upgrade-tower-btn" id="upgradeTowerBtn">Прокачать</button>
+      <button type="button" class="sell-tower-btn" id="sellTowerBtn">Продать</button>
+      <button type="button" class="close-btn" id="closeTowerBarBtn" aria-label="Закрыть">×</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop sub-open" id="setNickModal" aria-hidden="true">
+  <div class="game-modal" role="dialog" aria-modal="true" aria-labelledby="setNickTitle">
+    <div class="modal-top">
+      <h2 class="modal-title" id="setNickTitle">НИК ЗАДАТЬ</h2>
+      <button class="close-btn" id="closeSetNickModal" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <input type="text" class="nick-input" id="nickInput" maxlength="20" placeholder="Введите ник...">
+    <button type="button" class="equip-btn" id="saveNickBtn">Сохранить</button>
+  </div>
+</div>
+
+<div class="modal-backdrop sub-open" id="endlessRewardModal" aria-hidden="true">
+  <div class="game-modal" role="dialog" aria-modal="true" aria-labelledby="endlessRewardTitle">
+    <div class="modal-top">
+      <h2 class="modal-title" id="endlessRewardTitle">НАГРАДА</h2>
+      <button class="close-btn" id="closeEndlessRewardModal" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="stats-box">
+      <div class="stat-line"><span class="stat-val" style="text-align:left;width:100%;">15 монет за каждую пройденную волну × множитель карты (1.5x) + место в ТОП 1–100.</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="mapSelectModal" aria-hidden="true">
+  <div class="game-modal maps-wide" role="dialog" aria-modal="true" aria-labelledby="mapSelectTitle">
+    <div class="modal-top">
+      <h2 class="modal-title" id="mapSelectTitle">ВЫБОР КАРТЫ (6)</h2>
+      <button class="close-btn" id="closeMapSelectModal" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="maps-grid" id="mapsGrid"></div>
+    <div class="status-note">Чем сложнее карта, тем больше монет за победу и поражение.</div>
+  </div>
+</div>
+
+<div class="modal-backdrop sub-open" id="difficultyModal" aria-hidden="true">
+  <div class="game-modal" role="dialog" aria-modal="true" aria-labelledby="difficultyTitle">
+    <div class="modal-top">
+      <h2 class="modal-title" id="difficultyTitle">СЛОЖНОСТЬ</h2>
+      <button class="close-btn" id="closeDifficultyModal" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="status-note" id="selectedMapCaption" style="margin-top:0;margin-bottom:12px;font-size:13px;color:#FFE082;"></div>
+    <div class="diff-list">
+      <button type="button" class="diff-btn d-easy" data-diff="easy">
+        <span>ЛЁГКАЯ (5 волн)</span>
+        <span class="diff-rewards"></span>
+      </button>
+      <button type="button" class="diff-btn d-normal" data-diff="normal">
+        <span>НОРМАЛ (10 волн)</span>
+        <span class="diff-rewards"></span>
+      </button>
+      <button type="button" class="diff-btn d-hard" data-diff="hard">
+        <span>СЛОЖНАЯ (15 волн)</span>
+        <span class="diff-rewards"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="summonModal" aria-hidden="true">
+  <div class="game-modal" role="dialog" aria-modal="true" aria-labelledby="summonTitle">
+    <div class="modal-top">
+      <h2 class="modal-title" id="summonTitle">ПРИЗЫВ</h2>
+      <div class="coins-badge" id="coinsDisplay">Монеты: 0</div>
+      <button class="close-btn" id="closeSummonModal" type="button" aria-label="Закрыть">×</button>
+    </div>
+
+    <div class="rates-list">
+      <div class="rate-row r-common"><span>Обычный</span><span>49%</span></div>
+      <div class="rate-row r-uncommon"><span>Необычный</span><span>35%</span></div>
+      <div class="rate-row r-rare"><span>Редкий</span><span>10%</span></div>
+      <div class="rate-row r-epic"><span>Эпический</span><span>5%</span></div>
+      <div class="rate-row r-legendary"><span>Легендарный</span><span>1%</span></div>
+    </div>
+
+    <div class="summon-actions">
+      <button class="roll-btn" id="rollOneBtn" type="button">1 призыв — 100</button>
+      <button class="roll-btn" id="rollTenBtn" type="button">10 призывов — 950</button>
+    </div>
+
+    <div class="results-box" id="resultsBox">
+      <span class="status-note">Нажми кнопку призыва, чтобы выбить редкость.</span>
+    </div>
+    <div class="status-note" id="statusNote"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="inventoryModal" aria-hidden="true">
+  <div class="game-modal inv-wide" role="dialog" aria-modal="true" aria-labelledby="inventoryTitle">
+    <div class="modal-top">
+      <h2 class="modal-title" id="inventoryTitle">ИНВЕНТАРЬ</h2>
+      <div class="coins-badge" id="equippedCountBadge">Надето: 0 / 3</div>
+      <button class="close-btn" id="closeInventoryModal" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="inv-grid">
+      <div class="inv-panel" id="inventoryList"></div>
+      <div class="inv-panel" id="equippedList"></div>
+    </div>
+    <div class="status-note" id="invStatusNote"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop sub-open" id="itemStatsModal" aria-hidden="true">
+  <div class="game-modal" role="dialog" aria-modal="true" aria-labelledby="itemStatsTitle">
+    <div class="modal-top">
+      <h2 class="modal-title" id="itemStatsTitle">ПРЕДМЕТ</h2>
+      <button class="close-btn" id="closeItemStatsModal" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="stats-box" id="itemStatsBox"></div>
+    <button class="equip-btn" id="equipSelectedBtn" type="button">Надеть</button>
+    <div class="status-note" id="itemStatsNote"></div>
+  </div>
+</div>
+
+<script>
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  function createSvgEl(tag, attrs = {}) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    return el;
+  }
+
+  /* ================= ЗВУКИ ================= */
+  let ctx = null;
+  function getCtx() {
+    if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) ctx = new AC(); }
+    if (ctx && ctx.state === "suspended") ctx.resume();
+    return ctx;
+  }
+
+  function playClick() {
+    const c = getCtx(); if (!c) return;
+    const t = c.currentTime;
+
+    const len = Math.floor(c.sampleRate * 0.06);
+    const nb = c.createBuffer(1, len, c.sampleRate);
+    const d = nb.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const noise = c.createBufferSource(); noise.buffer = nb;
+    const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 3800; bp.Q.value = 0.8;
+    const ng = c.createGain();
+    ng.gain.setValueAtTime(1.0, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+    noise.connect(bp); bp.connect(ng); ng.connect(c.destination);
+    noise.start(t);
+
+    const o = c.createOscillator(); o.type = "triangle";
+    o.frequency.setValueAtTime(1750, t);
+    o.frequency.exponentialRampToValueAtTime(1100, t + 0.03);
+    const og = c.createGain();
+    og.gain.setValueAtTime(0.35, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+    o.connect(og); og.connect(c.destination);
+    o.start(t); o.stop(t + 0.05);
+
+    const o2 = c.createOscillator(); o2.type = "sine";
+    o2.frequency.setValueAtTime(220, t);
+    o2.frequency.exponentialRampToValueAtTime(120, t + 0.04);
+    const g2 = c.createGain();
+    g2.gain.setValueAtTime(0.25, t);
+    g2.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    o2.connect(g2); g2.connect(c.destination);
+    o2.start(t); o2.stop(t + 0.06);
+  }
+
+  function playRaritySound(key, offset = 0) {
+    const c = getCtx(); if (!c) return;
+    const t = c.currentTime + offset;
+
+    if (key === "common") {
+      const dur = 0.42;
+      const osc = c.createOscillator(); osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(230, t); osc.frequency.linearRampToValueAtTime(215, t + dur);
+      const vib = c.createOscillator(); const vibGain = c.createGain();
+      vib.frequency.setValueAtTime(6.5, t); vibGain.gain.setValueAtTime(9, t);
+      vib.connect(vibGain); vibGain.connect(osc.frequency);
+      const f1 = c.createBiquadFilter(); f1.type = "bandpass"; f1.frequency.value = 560; f1.Q.value = 4;
+      const f2 = c.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 1750; f2.Q.value = 5;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.001, t); gain.gain.linearRampToValueAtTime(0.28, t + 0.04);
+      gain.gain.setValueAtTime(0.24, t + dur - 0.1); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(f1); osc.connect(f2); f1.connect(gain); f2.connect(gain); gain.connect(c.destination);
+      osc.start(t); vib.start(t); osc.stop(t + dur + 0.02); vib.stop(t + dur + 0.02);
+    } else if (key === "uncommon") {
+      const dur = 0.14;
+      const osc = c.createOscillator(); osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(270, t); osc.frequency.exponentialRampToValueAtTime(240, t + dur);
+      const f1 = c.createBiquadFilter(); f1.type = "bandpass"; f1.frequency.value = 600; f1.Q.value = 4;
+      const f2 = c.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 1800; f2.Q.value = 5;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.001, t); gain.gain.linearRampToValueAtTime(0.3, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(f1); osc.connect(f2); f1.connect(gain); f2.connect(gain); gain.connect(c.destination);
+      osc.start(t); osc.stop(t + dur + 0.02);
+    } else if (key === "rare") {
+      const dur = 0.16;
+      const osc = c.createOscillator(); osc.type = "triangle";
+      osc.frequency.setValueAtTime(175, t); osc.frequency.linearRampToValueAtTime(165, t + dur);
+      const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 340;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.001, t); gain.gain.linearRampToValueAtTime(0.35, t + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(lp); lp.connect(gain); gain.connect(c.destination);
+      osc.start(t); osc.stop(t + dur + 0.02);
+    } else if (key === "epic") {
+      const dur = 0.55;
+      const osc = c.createOscillator(); osc.type = "triangle";
+      osc.frequency.setValueAtTime(155, t); osc.frequency.linearRampToValueAtTime(145, t + dur);
+      const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 320;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.001, t); gain.gain.linearRampToValueAtTime(0.38, t + 0.06);
+      gain.gain.setValueAtTime(0.32, t + dur - 0.14); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(lp); lp.connect(gain); gain.connect(c.destination);
+      osc.start(t); osc.stop(t + dur + 0.02);
+    } else if (key === "legendary") {
+      const dur = 0.48;
+      const osc = c.createOscillator(); osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(240, t); osc.frequency.exponentialRampToValueAtTime(290, t + 0.14);
+      osc.frequency.linearRampToValueAtTime(275, t + dur);
+      const f1 = c.createBiquadFilter(); f1.type = "bandpass"; f1.frequency.value = 460; f1.Q.value = 5;
+      const f2 = c.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 840; f2.Q.value = 6;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.001, t); gain.gain.linearRampToValueAtTime(0.32, t + 0.04);
+      gain.gain.setValueAtTime(0.26, t + dur - 0.12); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(f1); osc.connect(f2); f1.connect(gain); f2.connect(gain); gain.connect(c.destination);
+      osc.start(t); osc.stop(t + dur + 0.02);
+    }
+  }
+
+  /* ================= БАЛАНС ПЕРСОНАЖЕЙ ================= */
+  const COLS = 16;
+  const ROWS = 10;
+  const CELL = 60;
+  const PATH_HALF_WIDTH = 24;
+
+  function rangeSpanPx(radiusCells) {
+    return (0.5 + radiusCells) * CELL;
+  }
+
+  function isPointInSquareRange(px, py, cx, cy, radiusCells) {
+    const span = rangeSpanPx(radiusCells);
+    return Math.abs(px - cx) <= span && Math.abs(py - cy) <= span;
+  }
+
+  const SPLASH_RADIUS_CELLS = 1;
+  const SLOW_MULT = 0.75;
+  const SLOW_TIME = 2.0;
+  const FREEZE_CHANCE = 0.10;
+  const FREEZE_TIME = 1.0;
+
+  const RARITIES = [
+    {
+      key: "common", label: "Обычный", chance: 49, cssClass: "r-common", color: "#CFD8DC",
+      stats: {
+        dmgSteps: [6, 10, 15, 22],
+        cdSteps: [1.0, 0.9, 0.8, 0.7],
+        rngSteps: [2, 2, 2.5, 3],
+        deployCost: 80,
+        upgradeCosts: [90, 160, 280],
+        abilities: "нет"
+      }
+    },
+    {
+      key: "uncommon", label: "Необычный", chance: 35, cssClass: "r-uncommon", color: "#81C784",
+      stats: {
+        dmgSteps: [15, 26, 42, 66],
+        cdSteps: [1.2, 1.05, 0.9, 0.8],
+        rngSteps: [2.5, 3, 3.5, 4],
+        deployCost: 140,
+        upgradeCosts: [120, 220, 380],
+        abilities: "нет"
+      }
+    },
+    {
+      key: "rare", label: "Редкий", chance: 10, cssClass: "r-rare", color: "#64B5F6",
+      stats: {
+        dmgSteps: [12, 20, 32, 50],
+        cdSteps: [0.85, 0.75, 0.65, 0.55],
+        rngSteps: [2, 2.5, 3, 3.5],
+        deployCost: 180,
+        upgradeCosts: [160, 290, 480],
+        abilities: "замедляет цель на 25% на 2с"
+      }
+    },
+    {
+      key: "epic", label: "Эпический", chance: 5, cssClass: "r-epic", color: "#BA68C8",
+      stats: {
+        dmgSteps: [20, 34, 56, 88],
+        cdSteps: [1.0, 0.9, 0.8, 0.7],
+        rngSteps: [2, 2.5, 3, 3.5],
+        deployCost: 200,
+        upgradeCosts: [220, 400, 680],
+        abilities: "станит на 1с (шанс 10%)"
+      }
+    },
+    {
+      key: "legendary", label: "Легендарный", chance: 1, cssClass: "r-legendary", color: "#FFD54F",
+      stats: {
+        dmgSteps: [35, 60, 98, 160],
+        cdSteps: [1.2, 1.05, 0.9, 0.8],
+        rngSteps: [2.5, 3.5, 4.5, 5.5],
+        deployCost: 400,
+        upgradeCosts: [380, 680, 1100],
+        abilities: "сплеш"
+      }
+    }
+  ];
+
+  /* ================= КАРТЫ ================= */
+  function buildCells(wps) {
+    const cells = [[wps[0][0], wps[0][1]]];
+    for (let i = 0; i < wps.length - 1; i++) {
+      const [x1, y1] = wps[i];
+      const [x2, y2] = wps[i + 1];
+      const dx = Math.sign(x2 - x1);
+      const dy = Math.sign(y2 - y1);
+      let x = x1, y = y1;
+      while (x !== x2 || y !== y2) {
+        x += dx; y += dy;
+        cells.push([x, y]);
+      }
+    }
+    return cells;
+  }
+
+  const MAPS = [
+    { id: "map1", name: "Карта 1: Спираль", level: "Очень лёгкая", hpMult: 0.9, coinMult: 1.0,
+      desc: "Очень длинная дорожка по спирали.",
+      cells: buildCells([[0,8],[14,8],[14,1],[2,1],[2,6],[11,6],[11,3],[6,3]]) },
+    { id: "map2", name: "Карта 2: Зигзаг", level: "Лёгкая", hpMult: 1.0, coinMult: 1.15,
+      desc: "Частые вертикальные отрезки.",
+      cells: buildCells([[0,8],[2,8],[2,1],[5,1],[5,8],[8,8],[8,1],[11,1],[11,8],[15,8]]) },
+    { id: "map3", name: "Карта 3: Лабиринт", level: "Средняя", hpMult: 1.1, coinMult: 1.3,
+      desc: "Длинная трасса с двумя широкими полками.",
+      cells: buildCells([[0,7],[12,7],[12,3],[3,3],[3,1],[15,1]]) },
+    { id: "map4", name: "Карта 4: Змейка", level: "Выше средней", hpMult: 1.2, coinMult: 1.5,
+      desc: "Двойной поворот вверх и вниз.",
+      cells: buildCells([[0,2],[5,2],[5,7],[10,7],[10,2],[15,2]]) },
+    { id: "map5", name: "Карта 5: Ступеньки", level: "Тяжёлая", hpMult: 1.3, coinMult: 1.75,
+      desc: "Короткий спуск с верхнего края.",
+      cells: buildCells([[0,1],[3,1],[3,3],[7,3],[7,5],[11,5],[11,7],[15,7]]) },
+    { id: "map6", name: "Карта 6: Прямой путь", level: "Экстрим", hpMult: 1.45, coinMult: 2.0,
+      desc: "Самая короткая дорожка, мало времени на урон.",
+      cells: buildCells([[0,4],[15,4]]) }
+  ];
+
+  const ENDLESS_MAP_DATA = {
+    theme: "gray",
+    bgColor: "#37474F",
+    cells: [[0,9],[0,8],[0,7],[0,6],[0,5],[1,5],[1,4],[1,3],[0,3],[0,2],[0,1],[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[8,0],[8,1],[9,1],[9,2],[9,3],[8,3],[8,4],[8,5],[6,5],[5,5],[4,5],[3,5],[3,6],[3,7],[3,8],[3,9],[4,9],[5,9],[6,9],[7,9],[8,9],[9,9],[10,9],[11,9],[12,9],[12,8],[12,7],[12,6],[12,5],[12,4],[12,3],[12,2],[12,1],[12,0],[13,0],[14,0],[15,0],[15,1]],
+    redCells: [[3,2],[5,2],[4,2],[6,2],[6,3],[4,3],[5,3],[3,3],[8,7],[7,7],[6,7],[9,7]]
+  };
+
+  const ENDLESS_MAP = {
+    id: "endless_custom",
+    name: "Бесконечный: Серая карта",
+    level: "Бесконечность",
+    hpMult: 1.0,
+    coinMult: 1.5,
+    bgColor: ENDLESS_MAP_DATA.bgColor,
+    gridEven: "rgba(176, 190, 197, 0.16)",
+    gridOdd: "rgba(38, 50, 56, 0.35)",
+    redCells: ENDLESS_MAP_DATA.redCells,
+    desc: "Серое поле, красные клетки 🔥 и рост ХП +10% за волну.",
+    cells: ENDLESS_MAP_DATA.cells
+  };
+
+  /* ================= СЛОЖНОСТИ ================= */
+  const DIFFICULTIES = {
+    easy: {
+      label: "ЛЁГКАЯ", maxWaves: 5,
+      winReward: 20, lossReward: 5,
+      enemyHp: 30, hpGrowth: 0.18, enemySpeed: 32, spawnInterval: 1.6,
+      baseEnemies: 5, waveStepEnemies: 2,
+      killReward: 14, waveBonus: 30
+    },
+    normal: {
+      label: "НОРМАЛ", maxWaves: 10,
+      winReward: 100, lossReward: 30,
+      enemyHp: 55, hpGrowth: 0.22, enemySpeed: 46, spawnInterval: 1.1,
+      baseEnemies: 6, waveStepEnemies: 2,
+      killReward: 12, waveBonus: 40
+    },
+    hard: {
+      label: "СЛОЖНАЯ", maxWaves: 15,
+      winReward: 250, lossReward: 60,
+      enemyHp: 70, hpGrowth: 0.20, enemySpeed: 58, spawnInterval: 0.8,
+      baseEnemies: 8, waveStepEnemies: 2,
+      killReward: 12, waveBonus: 50
+    },
+    endless: {
+      label: "БЕСКОНЕЧНЫЙ", maxWaves: Infinity,
+      winReward: 0, lossRewardPerWave: 15,
+      enemyHp: 35, hpGrowthPerWave: 0.10, enemySpeed: 42, spawnInterval: 1.15,
+      baseEnemies: 5, waveStepEnemies: 0,
+      killReward: 14, waveBonus: 35
+    }
+  };
+
+  const MAX_EQUIPPED = 3;
+  const MAX_FIELD_UNITS = 15;
+  const START_BATTLE_MONEY = 200;
+  const INITIAL_START_DELAY_SEC = 20;
+  const REST_WAVE_DELAY_SEC = 5;
+  const SKIP_COOLDOWN_SEC = 10;
+  const BASE_MAX_HP = 100;
+  const COST_ONE = 100;
+  const COST_TEN = 950;
+  const SAVE_KEY = "park_2d_apk_save_v1";
+
+  let coins = 0;
+  let playerNick = "Игрок";
+  let bestEndlessWave = 0;
+  const inventory = { common: 1, uncommon: 0, rare: 0, epic: 0, legendary: 0 };
+  const equipped = [];
+
+  function saveGame() {
+    try {
+      const payload = {
+        coins: Number.isFinite(coins) ? Math.max(0, Math.floor(coins)) : 0,
+        playerNick,
+        bestEndlessWave,
+        inventory,
+        equipped
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    } catch (e) {
+      // Игнорируем ошибку хранилища в ограниченном WebView
+    }
+  }
+
+  function loadGame() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== "object") return;
+
+      if (typeof data.coins === "number" && Number.isFinite(data.coins)) {
+        coins = Math.max(0, Math.floor(data.coins));
+      }
+      if (typeof data.playerNick === "string" && data.playerNick.trim()) {
+        playerNick = data.playerNick.trim().slice(0, 20);
+      }
+      if (typeof data.bestEndlessWave === "number" && Number.isFinite(data.bestEndlessWave)) {
+        bestEndlessWave = Math.max(0, Math.floor(data.bestEndlessWave));
+      }
+
+      const validKeys = RARITIES.map(r => r.key);
+      if (data.inventory && typeof data.inventory === "object") {
+        validKeys.forEach((k) => {
+          const v = data.inventory[k];
+          inventory[k] = typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+        });
+      }
+
+      equipped.length = 0;
+      if (Array.isArray(data.equipped)) {
+        data.equipped.slice(0, MAX_EQUIPPED).forEach((k) => {
+          if (validKeys.includes(k)) equipped.push(k);
+        });
+      }
+    } catch (e) {
+      // Игнорируем повреждённый сейв
+    }
+  }
+
+  function resetSave() {
+    coins = 0;
+    playerNick = "Игрок";
+    bestEndlessWave = 0;
+    inventory.common = 1;
+    inventory.uncommon = 0;
+    inventory.rare = 0;
+    inventory.epic = 0;
+    inventory.legendary = 0;
+    equipped.length = 0;
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    saveGame();
+    updateUI();
+    renderInventory();
+    renderTop100();
+  }
+
+  loadGame();
+
+  function buildLeaderboardRows() {
+    const rows = [];
+    for (let rank = 1; rank <= 100; rank++) {
+      const baseWave = Math.max(1, Math.round(120 - rank * 1.12));
+      rows.push({ isMe: false, name: `бот_${rank}`, wave: baseWave, defaultRank: rank });
+    }
+    const myRow = { isMe: true, name: playerNick, wave: bestEndlessWave, defaultRank: 999 };
+    rows.push(myRow);
+    rows.sort((a, b) => {
+      if (b.wave !== a.wave) return b.wave - a.wave;
+      if (a.isMe) return -1;
+      if (b.isMe) return 1;
+      return a.defaultRank - b.defaultRank;
+    });
+    return rows.slice(0, 100).map((item, idx) => ({ ...item, rank: idx + 1 }));
+  }
+
+  let selectedRarityKey = null;
+  let pendingMap = null;
+
+  let activeBattle = null;
+  let selectedDeployRarity = "common";
+  let battleLoopId = null;
+  let lastFrameTime = 0;
+  let toastTimer = null;
+  let fireTimer = null;
+
+  const lobbyCoinsBadge = document.getElementById("lobbyCoinsBadge");
+  const resetSaveBtn = document.getElementById("resetSaveBtn");
+
+  const endlessLobby = document.getElementById("endlessLobby");
+  const top100List = document.getElementById("top100List");
+  const endlessNickDisplay = document.getElementById("endlessNickDisplay");
+  const openSetNickBtn = document.getElementById("openSetNickBtn");
+  const openEndlessRewardBtn = document.getElementById("openEndlessRewardBtn");
+  const startEndlessPlayBtn = document.getElementById("startEndlessPlayBtn");
+  const exitEndlessLobbyBtn = document.getElementById("exitEndlessLobbyBtn");
+
+  const setNickModal = document.getElementById("setNickModal");
+  const closeSetNickModalBtn = document.getElementById("closeSetNickModal");
+  const nickInput = document.getElementById("nickInput");
+  const saveNickBtn = document.getElementById("saveNickBtn");
+
+  const endlessRewardModal = document.getElementById("endlessRewardModal");
+  const closeEndlessRewardModalBtn = document.getElementById("closeEndlessRewardModal");
+
+  const battleScreen = document.getElementById("battleScreen");
+  const battleSvg = document.getElementById("battleSvg");
+  const battleBgRect = document.getElementById("battleBgRect");
+  const battleGridLayer = document.getElementById("battleGridLayer");
+  const battlePathLayer = document.getElementById("battlePathLayer");
+  const battleStaticObstaclesLayer = document.getElementById("battleStaticObstaclesLayer");
+  const battleRangeLayer = document.getElementById("battleRangeLayer");
+  const battleForbiddenLayer = document.getElementById("battleForbiddenLayer");
+  const battleUnitsLayer = document.getElementById("battleUnitsLayer");
+  const battleFxLayer = document.getElementById("battleFxLayer");
+  const battleEnemiesLayer = document.getElementById("battleEnemiesLayer");
+  const battleToast = document.getElementById("battleToast");
+
+  const towerUpgradeBar = document.getElementById("towerUpgradeBar");
+  const towerStatsRow = document.getElementById("towerStatsRow");
+  const upgradeTowerBtn = document.getElementById("upgradeTowerBtn");
+  const sellTowerBtn = document.getElementById("sellTowerBtn");
+  const closeTowerBarBtn = document.getElementById("closeTowerBarBtn");
+
+  const mapSelectModal = document.getElementById("mapSelectModal");
+  const difficultyModal = document.getElementById("difficultyModal");
+  const summonModal = document.getElementById("summonModal");
+  const inventoryModal = document.getElementById("inventoryModal");
+  const itemStatsModal = document.getElementById("itemStatsModal");
+
+  const mapsGrid = document.getElementById("mapsGrid");
+  const selectedMapCaption = document.getElementById("selectedMapCaption");
+  const closeMapSelectModalBtn = document.getElementById("closeMapSelectModal");
+  const closeDifficultyModalBtn = document.getElementById("closeDifficultyModal");
+  const closeSummonModalBtn = document.getElementById("closeSummonModal");
+  const closeInventoryModalBtn = document.getElementById("closeInventoryModal");
+  const closeItemStatsModalBtn = document.getElementById("closeItemStatsModal");
+
+  const rollOneBtn = document.getElementById("rollOneBtn");
+  const rollTenBtn = document.getElementById("rollTenBtn");
+  const equipSelectedBtn = document.getElementById("equipSelectedBtn");
+
+  const coinsDisplay = document.getElementById("coinsDisplay");
+  const equippedCountBadge = document.getElementById("equippedCountBadge");
+  const resultsBox = document.getElementById("resultsBox");
+  const inventoryList = document.getElementById("inventoryList");
+  const equippedList = document.getElementById("equippedList");
+  const itemStatsTitle = document.getElementById("itemStatsTitle");
+  const itemStatsBox = document.getElementById("itemStatsBox");
+  const itemStatsNote = document.getElementById("itemStatsNote");
+  const statusNote = document.getElementById("statusNote");
+  const invStatusNote = document.getElementById("invStatusNote");
+
+  const waveBadge = document.getElementById("waveBadge");
+  const waitTimerBadge = document.getElementById("waitTimerBadge");
+  const skipWaveBtn = document.getElementById("skipWaveBtn");
+  const autoSkipToggle = document.getElementById("autoSkipToggle");
+  const baseHpBadge = document.getElementById("baseHpBadge");
+  const monstersCountBadge = document.getElementById("monstersCountBadge");
+  const unitCapBadge = document.getElementById("unitCapBadge");
+  const battleMoneyBadge = document.getElementById("battleMoneyBadge");
+  const battleUnitPicker = document.getElementById("battleUnitPicker");
+  const exitBattleBtn = document.getElementById("exitBattleBtn");
+
+  function getRarityByKey(key) { return RARITIES.find(r => r.key === key); }
+
+  function rollRarity() {
+    const roll = Math.random() * 100;
+    let acc = 0;
+    for (const item of RARITIES) {
+      acc += item.chance;
+      if (roll < acc) return item;
+    }
+    return RARITIES[0];
+  }
+
+  function formatCoinsLabel() { return Number.isFinite(coins) ? `${coins}` : "0"; }
+
+  function updateUI() {
+    const cLabel = formatCoinsLabel();
+    lobbyCoinsBadge.textContent = `Монеты: ${cLabel}`;
+    coinsDisplay.textContent = `Монеты: ${cLabel}`;
+    rollOneBtn.disabled = coins < COST_ONE;
+    rollTenBtn.disabled = coins < COST_TEN;
+    equippedCountBadge.textContent = `Надето: ${equipped.length} / ${MAX_EQUIPPED}`;
+    endlessNickDisplay.textContent = playerNick;
+  }
+
+  function renderTop100() {
+    updateUI();
+    top100List.innerHTML = "";
+    const rows = buildLeaderboardRows();
+    rows.forEach((entry) => {
+      const row = document.createElement("div");
+      row.className = `top-row ${entry.isMe ? "me" : ""}`;
+      row.innerHTML = `
+        <span class="top-rank">#${entry.rank}</span>
+        <span class="top-name">${entry.name}${entry.isMe ? " (Вы)" : ""}</span>
+        <span class="top-wave">Волна ${entry.wave}</span>
+      `;
+      top100List.appendChild(row);
+    });
+  }
+
+  function openEndlessLobby() {
+    renderTop100();
+    endlessLobby.classList.add("active");
+  }
+
+  function closeEndlessLobby() {
+    endlessLobby.classList.remove("active");
+  }
+
+  /* ================= ИНВЕНТАРЬ ================= */
+  function renderInventory() {
+    updateUI();
+    inventoryList.innerHTML = `<div class="inv-panel-title">В инвентаре</div>`;
+    equippedList.innerHTML = `<div class="inv-panel-title">Надето (макс. ${MAX_EQUIPPED})</div>`;
+
+    const availableItems = RARITIES.filter(r => inventory[r.key] > 0);
+    if (availableItems.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "status-note";
+      empty.textContent = "Свободных предметов нет. Сделай призыв!";
+      inventoryList.appendChild(empty);
+    } else {
+      availableItems.forEach(item => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `inv-item-btn ${item.cssClass}`;
+        btn.dataset.rarityKey = item.key;
+        btn.innerHTML = `
+          <div>
+            <div class="${item.cssClass}">${item.label}</div>
+            <div class="inv-item-sub ${item.cssClass}">Нажми, чтобы открыть статистику</div>
+          </div>
+          <span class="${item.cssClass}">x${inventory[item.key]}</span>
+        `;
+        inventoryList.appendChild(btn);
+      });
+    }
+
+    if (equipped.length === 0) {
+      const emptyEq = document.createElement("span");
+      emptyEq.className = "status-note";
+      emptyEq.textContent = "Пока ничего не надето.";
+      equippedList.appendChild(emptyEq);
+    } else {
+      equipped.forEach((key, idx) => {
+        const item = getRarityByKey(key);
+        const slot = document.createElement("div");
+        slot.className = `equipped-slot ${item.cssClass}`;
+        slot.innerHTML = `
+          <span class="${item.cssClass}">${item.label}</span>
+          <button type="button" class="unequip-btn" data-equip-index="${idx}">Снять</button>
+        `;
+        equippedList.appendChild(slot);
+      });
+    }
+  }
+
+  function rangeLine(arr) { return `${arr[0]} -> ${arr[arr.length - 1]}`; }
+
+  function openItemStats(key) {
+    const item = getRarityByKey(key);
+    if (!item) return;
+    selectedRarityKey = key;
+    const s = item.stats;
+
+    itemStatsTitle.textContent = item.label.toUpperCase();
+    itemStatsTitle.className = `modal-title ${item.cssClass}`;
+    itemStatsBox.innerHTML = `
+      <div class="stat-line"><span class="stat-label ${item.cssClass}">Урон</span><span class="stat-val ${item.cssClass}">${rangeLine(s.dmgSteps)}</span></div>
+      <div class="stat-line"><span class="stat-label ${item.cssClass}">Перезарядка</span><span class="stat-val ${item.cssClass}">${rangeLine(s.cdSteps)}</span></div>
+      <div class="stat-line"><span class="stat-label ${item.cssClass}">Дальность</span><span class="stat-val ${item.cssClass}">${rangeLine(s.rngSteps)}</span></div>
+      <div class="stat-line"><span class="stat-label ${item.cssClass}">Способности</span><span class="stat-val ${item.cssClass}">${s.abilities}</span></div>
+      <div class="stat-line"><span class="stat-label ${item.cssClass}">Стоимость</span><span class="stat-val ${item.cssClass}">(${s.deployCost}$)</span></div>
+    `;
+
+    const canEquip = inventory[key] > 0 && equipped.length < MAX_EQUIPPED;
+    equipSelectedBtn.disabled = !canEquip;
+    if (equipped.length >= MAX_EQUIPPED) {
+      itemStatsNote.textContent = "Максимум 3 предмета надето. Сначала сними один справа.";
+    } else if (inventory[key] <= 0) {
+      itemStatsNote.textContent = "Этот предмет закончился в инвентаре.";
+    } else {
+      itemStatsNote.textContent = "";
+    }
+    openModal(itemStatsModal);
+  }
+
+  function equipSelected() {
+    if (!selectedRarityKey) return;
+    if (equipped.length >= MAX_EQUIPPED) {
+      itemStatsNote.textContent = "Нельзя надеть больше 3 предметов!";
+      return;
+    }
+    if (inventory[selectedRarityKey] <= 0) {
+      itemStatsNote.textContent = "Нет доступных штук в инвентаре.";
+      return;
+    }
+    inventory[selectedRarityKey] -= 1;
+    equipped.push(selectedRarityKey);
+    invStatusNote.textContent = "";
+    saveGame();
+    renderInventory();
+    closeModal(itemStatsModal);
+  }
+
+  function unequipAt(index) {
+    if (index < 0 || index >= equipped.length) return;
+    const [removedKey] = equipped.splice(index, 1);
+    inventory[removedKey] += 1;
+    invStatusNote.textContent = "";
+    saveGame();
+    renderInventory();
+  }
+
+  function openModal(modalEl) {
+    updateUI();
+    modalEl.classList.add("open");
+    modalEl.setAttribute("aria-hidden", "false");
+  }
+
+  function closeModal(modalEl) {
+    modalEl.classList.remove("open");
+    modalEl.setAttribute("aria-hidden", "true");
+  }
+
+  /* ================= ПРИЗЫВ ================= */
+  function doSummon(count, cost) {
+    if (coins < cost) {
+      statusNote.textContent = "Не хватает монет! Играй карты, чтобы заработать.";
+      return;
+    }
+    coins -= cost;
+    statusNote.textContent = "";
+
+    const drawn = [];
+    for (let i = 0; i < count; i++) {
+      const item = rollRarity();
+      drawn.push(item);
+      inventory[item.key] += 1;
+    }
+
+    saveGame();
+    updateUI();
+
+    resultsBox.innerHTML = "";
+    drawn.forEach((item, idx) => {
+      const chip = document.createElement("div");
+      chip.className = `result-chip ${item.cssClass}`;
+      chip.textContent = item.label;
+      resultsBox.appendChild(chip);
+      const delaySec = count === 1 ? 0.05 : 0.05 + idx * 0.24;
+      playRaritySound(item.key, delaySec);
+    });
+  }
+
+  /* ================= КАРТЫ / СЛОЖНОСТЬ ================= */
+  function renderMapsModal() {
+    mapsGrid.innerHTML = "";
+    MAPS.forEach((m) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "map-card";
+      btn.dataset.mapId = m.id;
+      btn.innerHTML = `
+        <div class="map-name">${m.name}</div>
+        <div class="map-desc">${m.desc}</div>
+        <div class="map-meta">
+          <span class="map-level">${m.level}</span>
+          <span class="map-reward">Монеты ×${m.coinMult}</span>
+        </div>
+      `;
+      mapsGrid.appendChild(btn);
+    });
+  }
+
+  function openDifficultyForMap(mapId) {
+    const mapObj = MAPS.find(m => m.id === mapId);
+    if (!mapObj) return;
+    pendingMap = mapObj;
+    selectedMapCaption.textContent = `${mapObj.name} (${mapObj.level}, монеты ×${mapObj.coinMult})`;
+    difficultyModal.querySelectorAll(".diff-btn").forEach((btn) => {
+      const d = DIFFICULTIES[btn.dataset.diff];
+      const win = Math.round(d.winReward * mapObj.coinMult);
+      const loss = Math.round(d.lossReward * mapObj.coinMult);
+      btn.querySelector(".diff-rewards").textContent = `Победа: ${win} | Поражение: ${loss}`;
+    });
+    openModal(difficultyModal);
+  }
+
+  /* ================= НАДПИСЬ (ИСЧЕЗАЕТ) ================= */
+  function setBattleToast(msg, ms = 3500) {
+    clearTimeout(toastTimer);
+    battleToast.textContent = msg;
+    if (ms > 0) {
+      toastTimer = setTimeout(() => { battleToast.textContent = ""; }, ms);
+    }
+  }
+
+  function distToSegment(px, py, ax, ay, bx, by) {
+    const vx = bx - ax;
+    const vy = by - ay;
+    const lenSq = vx * vx + vy * vy;
+    if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+    const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq));
+    return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+  }
+
+  function isBlackPathHit(vx, vy, col, row, mapObj) {
+    if (mapObj.cells.some(([c, r]) => c === col && r === row)) return true;
+    for (let i = 0; i < mapObj.cells.length - 1; i++) {
+      const [c1, r1] = mapObj.cells[i];
+      const [c2, r2] = mapObj.cells[i + 1];
+      const x1 = c1 * CELL + CELL / 2, y1 = r1 * CELL + CELL / 2;
+      const x2 = c2 * CELL + CELL / 2, y2 = r2 * CELL + CELL / 2;
+      if (distToSegment(vx, vy, x1, y1, x2, y2) <= PATH_HALF_WIDTH) return true;
+    }
+    return false;
+  }
+
+  function isRedCell(col, row, mapObj) {
+    return Array.isArray(mapObj.redCells) && mapObj.redCells.some(([c, r]) => c === col && r === row);
+  }
+
+  function getEquippedBattleOptions() {
+    return equipped.length > 0 ? equipped.slice(0, MAX_EQUIPPED) : ["common"];
+  }
+
+  function getUnitDamage(u) { return getRarityByKey(u.rarityKey).stats.dmgSteps[u.stage]; }
+  function getUnitNextDamage(u) {
+    const steps = getRarityByKey(u.rarityKey).stats.dmgSteps;
+    return u.stage < steps.length - 1 ? steps[u.stage + 1] : null;
+  }
+  function getUnitCooldown(u) { return getRarityByKey(u.rarityKey).stats.cdSteps[u.stage]; }
+  function getUnitNextCooldown(u) {
+    const steps = getRarityByKey(u.rarityKey).stats.cdSteps;
+    return u.stage < steps.length - 1 ? steps[u.stage + 1] : null;
+  }
+  function getUnitRangeCells(u) { return getRarityByKey(u.rarityKey).stats.rngSteps[u.stage]; }
+  function getUnitNextRangeCells(u) {
+    const steps = getRarityByKey(u.rarityKey).stats.rngSteps;
+    return u.stage < steps.length - 1 ? steps[u.stage + 1] : null;
+  }
+  function getUnitUpgradeCost(u) {
+    const costs = getRarityByKey(u.rarityKey).stats.upgradeCosts;
+    return u.stage < costs.length ? costs[u.stage] : null;
+  }
+
+  function formatStepArrow(cur, next, suffix = "") {
+    return next === null ? `${cur}${suffix}` : `${cur}${suffix} -> ${next}${suffix}`;
+  }
+
+  function renderBattlePicker() {
+    const opts = getEquippedBattleOptions();
+    if (!opts.includes(selectedDeployRarity)) selectedDeployRarity = opts[0];
+    battleUnitPicker.innerHTML = "";
+    const tag = document.createElement("span");
+    tag.className = "picker-tag";
+    tag.textContent = equipped.length > 0 ? `Надето (${equipped.length}/3):` : "Базовый:";
+    battleUnitPicker.appendChild(tag);
+
+    opts.forEach((k) => {
+      const rarity = getRarityByKey(k);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `pick-unit-btn ${rarity.cssClass} ${selectedDeployRarity === k ? "selected" : ""}`;
+      btn.dataset.unitKey = k;
+      btn.textContent = `${rarity.label} ($${rarity.stats.deployCost})`;
+      battleUnitPicker.appendChild(btn);
+    });
+  }
+
+  /* ================= ОТРИСОВКА БОЯ ================= */
+  function drawBattleGrid(mapObj) {
+    battleBgRect.setAttribute("fill", mapObj.bgColor || "#2E7D32");
+    battleGridLayer.innerHTML = "";
+    const evenFill = mapObj.gridEven || "rgba(255,255,255,0.035)";
+    const oddFill = mapObj.gridOdd || "rgba(0,0,0,0.05)";
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        battleGridLayer.appendChild(createSvgEl("rect", {
+          x: c * CELL, y: r * CELL, width: CELL, height: CELL,
+          fill: (c + r) % 2 === 0 ? evenFill : oddFill,
+          stroke: "rgba(255, 255, 255, 0.12)", "stroke-width": 1
+        }));
+      }
+    }
+  }
+
+  function drawBattlePathAndBases(mapObj) {
+    battlePathLayer.innerHTML = "";
+    const pts = mapObj.cells.map(([c, r]) => `${c * CELL + CELL / 2},${r * CELL + CELL / 2}`);
+
+    battlePathLayer.appendChild(createSvgEl("polyline", {
+      points: pts.join(" "), fill: "none", stroke: "#050505",
+      "stroke-width": 44, "stroke-linecap": "round", "stroke-linejoin": "round"
+    }));
+    battlePathLayer.appendChild(createSvgEl("polyline", {
+      points: pts.join(" "), fill: "none", stroke: "#111111",
+      "stroke-width": 34, "stroke-linecap": "round", "stroke-linejoin": "round"
+    }));
+
+    const [sc, sr] = mapObj.cells[0];
+    const [ec, er] = mapObj.cells[mapObj.cells.length - 1];
+
+    const startGroup = createSvgEl("g");
+    startGroup.appendChild(createSvgEl("rect", {
+      x: sc * CELL + 6, y: sr * CELL + 6, width: CELL - 12, height: CELL - 12, rx: 8,
+      fill: "#3E2723", stroke: "#FF7043", "stroke-width": 2.5
+    }));
+    const sTxt = createSvgEl("text", {
+      x: sc * CELL + CELL / 2, y: sr * CELL + CELL / 2 + 1,
+      "text-anchor": "middle", "dominant-baseline": "middle",
+      style: "font-size:10px;letter-spacing:0;text-shadow:none;fill:#FFCCBC;"
+    });
+    sTxt.textContent = "СТАРТ";
+    startGroup.appendChild(sTxt);
+    battlePathLayer.appendChild(startGroup);
+
+    const endGroup = createSvgEl("g");
+    endGroup.appendChild(createSvgEl("rect", {
+      x: ec * CELL + 6, y: er * CELL + 6, width: CELL - 12, height: CELL - 12, rx: 8,
+      fill: "#1565C0", stroke: "#81D4FA", "stroke-width": 2.5
+    }));
+    const eTxt = createSvgEl("text", {
+      x: ec * CELL + CELL / 2, y: er * CELL + CELL / 2 + 1,
+      "text-anchor": "middle", "dominant-baseline": "middle",
+      style: "font-size:12px;letter-spacing:0;text-shadow:none;fill:#E1F5FE;"
+    });
+    eTxt.textContent = "БАЗА";
+    endGroup.appendChild(eTxt);
+    battlePathLayer.appendChild(endGroup);
+  }
+
+  function drawStaticRedCells(mapObj) {
+    battleStaticObstaclesLayer.innerHTML = "";
+    if (!Array.isArray(mapObj.redCells)) return;
+    mapObj.redCells.forEach(([col, row]) => {
+      const g = createSvgEl("g");
+      g.appendChild(createSvgEl("rect", {
+        x: col * CELL + 5, y: row * CELL + 5, width: CELL - 10, height: CELL - 10, rx: 7,
+        fill: "rgba(229, 57, 53, 0.85)", stroke: "#FFCDD2", "stroke-width": 2.5
+      }));
+      const emoji = createSvgEl("text", {
+        x: col * CELL + CELL / 2, y: row * CELL + CELL / 2 + 2,
+        "text-anchor": "middle", "dominant-baseline": "middle",
+        style: "font-size:24px;letter-spacing:0;text-shadow:none;"
+      });
+      emoji.textContent = "🔥";
+      g.appendChild(emoji);
+      battleStaticObstaclesLayer.appendChild(g);
+    });
+  }
+
+  function showForbiddenGreenSquare(col, row, msg = "🔥 На этот квадратик ставить нельзя!") {
+    battleForbiddenLayer.innerHTML = "";
+    const g = createSvgEl("g");
+    g.appendChild(createSvgEl("rect", {
+      x: col * CELL + 5, y: row * CELL + 5, width: CELL - 10, height: CELL - 10, rx: 7,
+      fill: "rgba(229, 57, 53, 0.92)", stroke: "#FFF59D", "stroke-width": 3
+    }));
+    const emoji = createSvgEl("text", {
+      x: col * CELL + CELL / 2, y: row * CELL + CELL / 2 + 2,
+      "text-anchor": "middle", "dominant-baseline": "middle",
+      style: "font-size:24px;letter-spacing:0;text-shadow:none;"
+    });
+    emoji.textContent = "🔥";
+    g.appendChild(emoji);
+    battleForbiddenLayer.appendChild(g);
+
+    clearTimeout(fireTimer);
+    fireTimer = setTimeout(() => { battleForbiddenLayer.innerHTML = ""; }, 1200);
+    setBattleToast(msg, 1400);
+  }
+
+  function renderSelectedUnitSquareRange() {
+    battleRangeLayer.innerHTML = "";
+    if (!activeBattle || activeBattle.selectedUnitIndex === null) return;
+    const u = activeBattle.units[activeBattle.selectedUnitIndex];
+    if (!u) return;
+    const cx = u.col * CELL + CELL / 2;
+    const cy = u.row * CELL + CELL / 2;
+    const span = rangeSpanPx(getUnitRangeCells(u));
+    battleRangeLayer.appendChild(createSvgEl("rect", {
+      x: cx - span, y: cy - span, width: span * 2, height: span * 2, rx: 8,
+      fill: "rgba(41, 182, 246, 0.24)", stroke: "rgba(129, 212, 250, 0.9)", "stroke-width": 2.5
+    }));
+  }
+
+  function renderTowerUpgradePanel() {
+    if (!activeBattle || activeBattle.selectedUnitIndex === null) {
+      towerUpgradeBar.classList.remove("open");
+      renderSelectedUnitSquareRange();
+      return;
+    }
+    const u = activeBattle.units[activeBattle.selectedUnitIndex];
+    if (!u) {
+      towerUpgradeBar.classList.remove("open");
+      renderSelectedUnitSquareRange();
+      return;
+    }
+
+    const rarity = getRarityByKey(u.rarityKey);
+    const s = rarity.stats;
+    const maxStage = s.dmgSteps.length;
+    const upgCost = getUnitUpgradeCost(u);
+    const spentUpgrades = s.upgradeCosts.slice(0, u.stage).reduce((a, b) => a + b, 0);
+    const refund = Math.round((s.deployCost + spentUpgrades) * 0.7);
+
+    const dmgStr = formatStepArrow(getUnitDamage(u), getUnitNextDamage(u));
+    const cdStr = formatStepArrow(getUnitCooldown(u), getUnitNextCooldown(u), "с");
+    const rngStr = formatStepArrow(getUnitRangeCells(u), getUnitNextRangeCells(u));
+
+    towerUpgradeBar.classList.add("open");
+    towerStatsRow.innerHTML = `
+      <span class="${rarity.cssClass}">${rarity.label} (Ур. ${u.stage + 1}/${maxStage})</span>
+      <span>Урон: ${dmgStr}</span>
+      <span>Перезарядка: ${cdStr}</span>
+      <span>Дальность: ${rngStr}</span>
+      <span>Способности: ${s.abilities}</span>
+    `;
+
+    if (upgCost === null) {
+      upgradeTowerBtn.textContent = "Макс. уровень";
+      upgradeTowerBtn.disabled = true;
+    } else {
+      upgradeTowerBtn.textContent = `Прокачать ($${upgCost})`;
+      upgradeTowerBtn.disabled = activeBattle.money < upgCost;
+    }
+    sellTowerBtn.textContent = `Продать (+$${refund})`;
+    renderSelectedUnitSquareRange();
+  }
+
+  function renderBattleUnits() {
+    battleUnitsLayer.innerHTML = "";
+    if (!activeBattle) return;
+    activeBattle.units.forEach((u, idx) => {
+      const rarity = getRarityByKey(u.rarityKey);
+      const cx = u.col * CELL + CELL / 2;
+      const cy = u.row * CELL + CELL / 2;
+      const isSelected = activeBattle.selectedUnitIndex === idx;
+      const g = createSvgEl("g");
+      g.appendChild(createSvgEl("circle", {
+        cx, cy, r: 20, fill: "#263238",
+        stroke: isSelected ? "#4FC3F7" : rarity.color,
+        "stroke-width": isSelected ? 4.5 : 3
+      }));
+      const lbl = createSvgEl("text", {
+        x: cx, y: cy + 1, "text-anchor": "middle", "dominant-baseline": "middle",
+        style: `font-size:11px;letter-spacing:0;text-shadow:none;fill:${rarity.color};`
+      });
+      lbl.textContent = `${rarity.label.slice(0, 2).toUpperCase()}${u.stage + 1}`;
+      g.appendChild(lbl);
+      battleUnitsLayer.appendChild(g);
+    });
+    renderTowerUpgradePanel();
+  }
+
+  function renderBattleEnemies() {
+    battleEnemiesLayer.innerHTML = "";
+    if (!activeBattle) return;
+    activeBattle.enemies.forEach((en) => {
+      let fillCol = "#D32F2F";
+      let strokeCol = "#FFCDD2";
+      let radius = 15;
+      if (en.kind === "blue") {
+        fillCol = "#0288D1";
+        strokeCol = "#B3E5FC";
+        radius = 19;
+      }
+      if (en.frozenTimer > 0) fillCol = "#4FC3F7";
+      else if (en.slowTimer > 0) fillCol = "#AB47BC";
+
+      const g = createSvgEl("g");
+      g.appendChild(createSvgEl("circle", {
+        cx: en.x, cy: en.y, r: radius, fill: fillCol, stroke: strokeCol, "stroke-width": 2.5
+      }));
+      const hpTxt = createSvgEl("text", {
+        x: en.x, y: en.y - radius - 6, "text-anchor": "middle", "dominant-baseline": "middle",
+        style: "font-size:11px;letter-spacing:0;text-shadow:1px 1px 0 #000;fill:#fff;"
+      });
+      hpTxt.textContent = Math.max(0, Math.ceil(en.hp));
+      g.appendChild(hpTxt);
+      battleEnemiesLayer.appendChild(g);
+    });
+  }
+
+  function renderBattleFx() {
+    battleFxLayer.innerHTML = "";
+    if (!activeBattle) return;
+    const splashSpan = rangeSpanPx(SPLASH_RADIUS_CELLS);
+    activeBattle.fx.forEach((f) => {
+      const centerX = f.col * CELL + CELL / 2;
+      const centerY = f.row * CELL + CELL / 2;
+      battleFxLayer.appendChild(createSvgEl("rect", {
+        x: centerX - splashSpan,
+        y: centerY - splashSpan,
+        width: splashSpan * 2,
+        height: splashSpan * 2,
+        rx: 8,
+        fill: "rgba(255, 213, 79, 0.28)", stroke: "#FFD54F", "stroke-width": 3,
+        opacity: Math.max(0, f.life / f.maxLife)
+      }));
+    });
+  }
+
+  function updateSkipButton() {
+    const b = activeBattle;
+    if (!b || b.finished) {
+      skipWaveBtn.disabled = true;
+      skipWaveBtn.textContent = "Скип";
+      return;
+    }
+    const resting = !b.waveActive && b.waitTimer > 0;
+    const lastWave = b.diffKey !== "endless" && b.wave >= b.diff.maxWaves;
+    const canSkipNow = resting || (b.waveActive && !lastWave);
+
+    if (!canSkipNow) {
+      skipWaveBtn.disabled = true;
+      skipWaveBtn.textContent = "Скип";
+    } else if (b.skipCooldown > 0) {
+      skipWaveBtn.disabled = true;
+      skipWaveBtn.textContent = `Скип (${Math.ceil(b.skipCooldown)}с)`;
+    } else {
+      skipWaveBtn.disabled = false;
+      skipWaveBtn.textContent = "Скип";
+    }
+  }
+
+  function getEndlessHpMult(waveNum) {
+    let mult = 1;
+    for (let w = 2; w <= waveNum; w++) {
+      mult *= (1 + DIFFICULTIES.endless.hpGrowthPerWave);
+    }
+    return mult;
+  }
+
+  function getWaveEnemyCount(b, waveNum) {
+    if (b.diffKey === "endless") {
+      return 5 + Math.floor((waveNum - 1) / 10) * 5;
+    }
+    return b.diff.baseEnemies + (waveNum - 1) * b.diff.waveStepEnemies;
+  }
+
+  function getWaveEnemyHp(b, waveNum) {
+    if (b.diffKey === "endless") {
+      return Math.max(5, Math.round(b.diff.enemyHp * getEndlessHpMult(waveNum) * b.map.hpMult));
+    }
+    return Math.max(5, Math.round(b.diff.enemyHp * (1 + b.diff.hpGrowth * (waveNum - 1)) * b.map.hpMult));
+  }
+
+  function updateBattleHud() {
+    if (!activeBattle) return;
+    const isEndless = activeBattle.diffKey === "endless";
+    const multText = isEndless ? ` (×${getEndlessHpMult(activeBattle.wave).toFixed(2)} ХП)` : "";
+    waveBadge.textContent = isEndless
+      ? `Волна ${activeBattle.wave} ∞${multText}`
+      : `Волна ${activeBattle.wave} / ${activeBattle.diff.maxWaves}`;
+    baseHpBadge.textContent = `ХП базы: ${Math.max(0, activeBattle.baseHp)}`;
+    monstersCountBadge.textContent = `Монстры: ${activeBattle.enemies.length}`;
+    unitCapBadge.textContent = `Персонажи: ${activeBattle.units.length} / ${MAX_FIELD_UNITS}`;
+    battleMoneyBadge.textContent = `Деньги: $${activeBattle.money}`;
+
+    if (activeBattle.finished) {
+      waitTimerBadge.textContent = "Бой завершён";
+    } else if (activeBattle.waitTimer > 0) {
+      waitTimerBadge.textContent = `Волна ${activeBattle.wave} через ${Math.ceil(activeBattle.waitTimer)}с`;
+    } else if (activeBattle.waveActive) {
+      waitTimerBadge.textContent = "Волна идёт";
+    } else {
+      waitTimerBadge.textContent = "Отдых";
+    }
+    updateSkipButton();
+
+    if (activeBattle.selectedUnitIndex !== null) {
+      const u = activeBattle.units[activeBattle.selectedUnitIndex];
+      if (u) {
+        const upgCost = getUnitUpgradeCost(u);
+        upgradeTowerBtn.disabled = upgCost === null || activeBattle.money < upgCost;
+      }
+    }
+  }
+
+  /* ================= ХОД БОЯ ================= */
+  function finishBattle(isWin) {
+    if (!activeBattle || activeBattle.finished) return;
+    activeBattle.finished = true;
+    activeBattle.waveActive = false;
+    activeBattle.waitTimer = 0;
+    activeBattle.skipCooldown = 0;
+
+    let reward = 0;
+    if (activeBattle.diffKey === "endless") {
+      const wavesCleared = Math.max(0, activeBattle.wave - 1);
+      if (wavesCleared > bestEndlessWave) {
+        bestEndlessWave = wavesCleared;
+      }
+      reward = Math.round(wavesCleared * activeBattle.diff.lossRewardPerWave * activeBattle.map.coinMult);
+    } else {
+      const baseReward = isWin ? activeBattle.diff.winReward : activeBattle.diff.lossReward;
+      reward = Math.round(baseReward * activeBattle.map.coinMult);
+    }
+
+    coins += reward;
+    saveGame();
+    updateUI();
+    updateBattleHud();
+    if (isWin) {
+      setBattleToast(`Победа! Награда: +${reward} монет (карта ×${activeBattle.map.coinMult}).`, 0);
+    } else {
+      setBattleToast(`Поражение! Награда: +${reward} монет. Нажми «В меню».`, 0);
+    }
+  }
+
+  function startNewWave(waveNum) {
+    if (!activeBattle || activeBattle.baseHp <= 0 || activeBattle.finished) return;
+    activeBattle.wave = waveNum;
+    if (activeBattle.diffKey === "endless" && waveNum > bestEndlessWave) {
+      bestEndlessWave = waveNum;
+      saveGame();
+    }
+    activeBattle.waitTimer = 0;
+    activeBattle.waveActive = true;
+    activeBattle.spawnedInWave = 0;
+    activeBattle.totalInWave = getWaveEnemyCount(activeBattle, waveNum);
+    activeBattle.spawnTimer = 0.15;
+    activeBattle.skipCooldown = SKIP_COOLDOWN_SEC;
+    updateBattleHud();
+  }
+
+  function handleSkipWave() {
+    const b = activeBattle;
+    if (!b || b.baseHp <= 0 || b.finished) return;
+    if (b.skipCooldown > 0) return;
+
+    const totalLbl = b.diffKey === "endless" ? "∞" : `${b.diff.maxWaves}`;
+
+    if (!b.waveActive && b.waitTimer > 0) {
+      b.money += 15;
+      startNewWave(b.wave);
+      setBattleToast(`Скип! Волна ${b.wave} / ${totalLbl} началась (+$15).`);
+      return;
+    }
+
+    if (b.waveActive) {
+      if (b.diffKey !== "endless" && b.wave >= b.diff.maxWaves) return;
+      while (b.spawnedInWave < b.totalInWave) spawnEnemy();
+      b.money += 15;
+      startNewWave(b.wave + 1);
+      setBattleToast(`Скип! Волна ${b.wave} / ${totalLbl} началась (+$15).`);
+    }
+  }
+
+  function startWaveRestOrNext() {
+    if (!activeBattle || activeBattle.baseHp <= 0 || activeBattle.finished) return;
+    activeBattle.money += activeBattle.diff.waveBonus;
+    if (activeBattle.diffKey !== "endless" && activeBattle.wave >= activeBattle.diff.maxWaves) {
+      finishBattle(true);
+      return;
+    }
+    const nextWave = activeBattle.wave + 1;
+    activeBattle.wave = nextWave;
+    activeBattle.waveActive = false;
+    activeBattle.spawnedInWave = 0;
+    activeBattle.totalInWave = 0;
+    activeBattle.waitTimer = REST_WAVE_DELAY_SEC;
+    activeBattle.skipCooldown = 0;
+    const blueNote = (activeBattle.diffKey === "endless" && nextWave % 10 === 0) ? " Внимание: голубой шар!" : "";
+    setBattleToast(`Волна пройдена! +$${activeBattle.diff.waveBonus}.${blueNote} Отдых ${REST_WAVE_DELAY_SEC}с.`, 3500);
+    updateBattleHud();
+  }
+
+  function startBattle(mapObj, diffKey) {
+    const diff = DIFFICULTIES[diffKey] || DIFFICULTIES.easy;
+    activeBattle = {
+      map: mapObj, diffKey, diff,
+      wave: 1,
+      baseHp: BASE_MAX_HP,
+      money: START_BATTLE_MONEY,
+      units: [],
+      selectedUnitIndex: null,
+      enemies: [],
+      fx: [],
+      spawnedInWave: 0,
+      totalInWave: getWaveEnemyCount({ diffKey, diff }, 1),
+      spawnTimer: 0.25,
+      waitTimer: INITIAL_START_DELAY_SEC,
+      skipCooldown: 0,
+      waveActive: false,
+      finished: false
+    };
+
+    battleForbiddenLayer.innerHTML = "";
+    battleFxLayer.innerHTML = "";
+    towerUpgradeBar.classList.remove("open");
+
+    drawBattleGrid(mapObj);
+    drawBattlePathAndBases(mapObj);
+    drawStaticRedCells(mapObj);
+    renderBattlePicker();
+    renderBattleUnits();
+    renderBattleEnemies();
+    updateBattleHud();
+
+    const modeMsg = diffKey === "endless"
+      ? `Бесконечный режим (+10% ХП/волна)! Подготовка ${INITIAL_START_DELAY_SEC}с.`
+      : `Подготовка ${INITIAL_START_DELAY_SEC}с. Нажми «Скип», чтобы начать сразу.`;
+    setBattleToast(modeMsg, 6000);
+    closeModal(difficultyModal);
+    closeModal(mapSelectModal);
+    closeEndlessLobby();
+    battleScreen.classList.add("active");
+    lastFrameTime = performance.now();
+    if (!battleLoopId) battleLoopId = requestAnimationFrame(stepBattle);
+  }
+
+  function exitBattle() {
+    if (activeBattle) activeBattle.waveActive = false;
+    activeBattle = null;
+    clearTimeout(toastTimer);
+    clearTimeout(fireTimer);
+    battleToast.textContent = "";
+    battleForbiddenLayer.innerHTML = "";
+    battleStaticObstaclesLayer.innerHTML = "";
+    battleFxLayer.innerHTML = "";
+    towerUpgradeBar.classList.remove("open");
+    battleScreen.classList.remove("active");
+    if (battleLoopId) {
+      cancelAnimationFrame(battleLoopId);
+      battleLoopId = null;
+    }
+    updateUI();
+  }
+
+  function spawnEnemy() {
+    if (!activeBattle) return;
+    const b = activeBattle;
+    const [c0, r0] = b.map.cells[0];
+    const hp = getWaveEnemyHp(b, b.wave);
+    const isBlueBall = b.diffKey === "endless" && b.wave % 10 === 0 && b.spawnedInWave === 0;
+
+    b.enemies.push({
+      kind: isBlueBall ? "blue" : "red",
+      x: c0 * CELL + CELL / 2,
+      y: r0 * CELL + CELL / 2,
+      segIndex: 0,
+      hp,
+      splitHp: hp,
+      slowTimer: 0,
+      frozenTimer: 0
+    });
+    b.spawnedInWave += 1;
+  }
+
+  function spawnSplitRedBalls(b, blueEnemy) {
+    const childHp = Math.max(5, Math.round(blueEnemy.splitHp || blueEnemy.hp));
+    const offsets = [-8, 8];
+    offsets.forEach((off) => {
+      b.enemies.push({
+        kind: "red",
+        x: blueEnemy.x + off,
+        y: blueEnemy.y + off * 0.5,
+        segIndex: blueEnemy.segIndex,
+        hp: childHp,
+        splitHp: childHp,
+        slowTimer: 0,
+        frozenTimer: 0
+      });
+    });
+  }
+
+  function stepBattle(now) {
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    if (activeBattle && !activeBattle.finished) {
+      const b = activeBattle;
+
+      if (b.skipCooldown > 0) b.skipCooldown = Math.max(0, b.skipCooldown - dt);
+      if (autoSkipToggle.checked && b.skipCooldown <= 0 && (b.waveActive || b.waitTimer > 0)) {
+        handleSkipWave();
+      }
+      updateSkipButton();
+
+      if (!b.waveActive && b.waitTimer > 0) {
+        const prevSec = Math.ceil(b.waitTimer);
+        b.waitTimer = Math.max(0, b.waitTimer - dt);
+        if (prevSec !== Math.ceil(b.waitTimer)) updateBattleHud();
+        if (b.waitTimer <= 0) {
+          startNewWave(b.wave);
+          const totalLbl = b.diffKey === "endless" ? "∞" : `${b.diff.maxWaves}`;
+          setBattleToast(`Волна ${b.wave} / ${totalLbl} началась!`, 2500);
+        }
+      }
+
+      if (b.waveActive && b.spawnedInWave < b.totalInWave) {
+        b.spawnTimer -= dt;
+        if (b.spawnTimer <= 0) {
+          spawnEnemy();
+          b.spawnTimer = b.diff.spawnInterval;
+        }
+      }
+
+      for (let i = b.enemies.length - 1; i >= 0; i--) {
+        const en = b.enemies[i];
+        if (en.frozenTimer > 0) {
+          en.frozenTimer = Math.max(0, en.frozenTimer - dt);
+          continue;
+        }
+        if (en.slowTimer > 0) en.slowTimer = Math.max(0, en.slowTimer - dt);
+
+        const nextIdx = en.segIndex + 1;
+        if (nextIdx >= b.map.cells.length) {
+          b.baseHp = Math.max(0, b.baseHp - 20);
+          b.enemies.splice(i, 1);
+          updateBattleHud();
+          if (b.baseHp <= 0) {
+            finishBattle(false);
+            break;
+          }
+          continue;
+        }
+
+        const [tc, tr] = b.map.cells[nextIdx];
+        const tx = tc * CELL + CELL / 2;
+        const ty = tr * CELL + CELL / 2;
+        const dx = tx - en.x;
+        const dy = ty - en.y;
+        const dist = Math.hypot(dx, dy);
+        const speedMult = (en.slowTimer > 0 ? SLOW_MULT : 1.0) * (en.kind === "blue" ? 0.85 : 1.0);
+        const step = b.diff.enemySpeed * speedMult * dt;
+
+        if (dist <= step || dist === 0) {
+          en.x = tx; en.y = ty; en.segIndex = nextIdx;
+        } else {
+          en.x += (dx / dist) * step;
+          en.y += (dy / dist) * step;
+        }
+      }
+
+      if (!b.finished) {
+        b.units.forEach((u) => {
+          u.cdTimer = Math.max(0, u.cdTimer - dt);
+          if (u.cdTimer > 0) return;
+
+          const ux = u.col * CELL + CELL / 2;
+          const uy = u.row * CELL + CELL / 2;
+          const rangeUnits = getUnitRangeCells(u);
+
+          const inRange = b.enemies.filter(
+            e => isPointInSquareRange(e.x, e.y, ux, uy, rangeUnits)
+          );
+          if (inRange.length === 0) return;
+
+          u.cdTimer = getUnitCooldown(u);
+          const dmg = getUnitDamage(u);
+          const target = inRange.reduce((a, e) => (e.segIndex > a.segIndex ? e : a), inRange[0]);
+
+          if (u.rarityKey === "legendary") {
+            const tcol = Math.floor(target.x / CELL);
+            const trow = Math.floor(target.y / CELL);
+            const tCenterX = tcol * CELL + CELL / 2;
+            const tCenterY = trow * CELL + CELL / 2;
+            b.enemies.forEach((e) => {
+              if (isPointInSquareRange(e.x, e.y, tCenterX, tCenterY, SPLASH_RADIUS_CELLS)) {
+                e.hp -= dmg;
+              }
+            });
+            b.fx.push({ col: tcol, row: trow, life: 0.2, maxLife: 0.2 });
+          } else {
+            target.hp -= dmg;
+            if (u.rarityKey === "rare") {
+              target.slowTimer = SLOW_TIME;
+            } else if (u.rarityKey === "epic" && Math.random() < FREEZE_CHANCE) {
+              target.frozenTimer = FREEZE_TIME;
+            }
+          }
+        });
+
+        for (let i = b.fx.length - 1; i >= 0; i--) {
+          b.fx[i].life -= dt;
+          if (b.fx[i].life <= 0) b.fx.splice(i, 1);
+        }
+
+        let killedAny = false;
+        for (let i = b.enemies.length - 1; i >= 0; i--) {
+          if (b.enemies[i].hp <= 0) {
+            const dead = b.enemies[i];
+            b.enemies.splice(i, 1);
+            b.money += b.diff.killReward;
+            if (dead.kind === "blue") {
+              spawnSplitRedBalls(b, dead);
+            }
+            killedAny = true;
+          }
+        }
+
+        if (b.baseHp > 0 && b.waveActive && b.spawnedInWave >= b.totalInWave && b.enemies.length === 0) {
+          b.waveActive = false;
+          startWaveRestOrNext();
+        } else if (killedAny) {
+          updateBattleHud();
+        }
+      }
+
+      renderBattleEnemies();
+      renderBattleFx();
+      monstersCountBadge.textContent = `Монстры: ${b.enemies.length}`;
+    }
+
+    battleLoopId = requestAnimationFrame(stepBattle);
+  }
+
+  /* ================= СОБЫТИЯ ================= */
+  resetSaveBtn.addEventListener("click", () => {
+    playClick();
+    if (confirm("Сбросить весь прогресс и начать с 0 монет?")) {
+      resetSave();
+    }
+  });
+
+  battleSvg.addEventListener("click", (e) => {
+    if (!activeBattle || activeBattle.finished) return;
+    const rect = battleSvg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const vx = ((e.clientX - rect.left) / rect.width) * 960;
+    const vy = ((e.clientY - rect.top) / rect.height) * 600;
+    const col = Math.floor(vx / CELL);
+    const row = Math.floor(vy / CELL);
+    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+
+    const clickedUnitIdx = activeBattle.units.findIndex(u => u.col === col && u.row === row);
+    if (clickedUnitIdx !== -1) {
+      playClick();
+      activeBattle.selectedUnitIndex = clickedUnitIdx;
+      renderBattleUnits();
+      updateBattleHud();
+      return;
+    }
+
+    if (isBlackPathHit(vx, vy, col, row, activeBattle.map)) {
+      playClick();
+      setBattleToast("На дорожку ставить нельзя.", 1400);
+      return;
+    }
+
+    if (isRedCell(col, row, activeBattle.map)) {
+      playClick();
+      showForbiddenGreenSquare(col, row, "🔥 На красную клетку ставить нельзя!");
+      return;
+    }
+
+    battleForbiddenLayer.innerHTML = "";
+
+    if (activeBattle.units.length >= MAX_FIELD_UNITS) {
+      playClick();
+      showForbiddenGreenSquare(col, row, "🔥 Лимит 15 персонажей! Ставить нельзя.");
+      return;
+    }
+
+    const opts = getEquippedBattleOptions();
+    const chosenKey = opts.includes(selectedDeployRarity) ? selectedDeployRarity : opts[0];
+    const rarity = getRarityByKey(chosenKey);
+    const deployCost = rarity.stats.deployCost;
+
+    if (activeBattle.money < deployCost) {
+      playClick();
+      showForbiddenGreenSquare(col, row, `🔥 Не хватает денег ($${deployCost})!`);
+      return;
+    }
+
+    playClick();
+    activeBattle.money -= deployCost;
+    activeBattle.units.push({ col, row, rarityKey: chosenKey, stage: 0, cdTimer: 0 });
+    activeBattle.selectedUnitIndex = activeBattle.units.length - 1;
+    renderBattleUnits();
+    updateBattleHud();
+    setBattleToast(`Поставлен: ${rarity.label} ($${deployCost}). Кликни по нему для прокачки.`, 2500);
+  });
+
+  upgradeTowerBtn.addEventListener("click", () => {
+    if (!activeBattle || activeBattle.selectedUnitIndex === null) return;
+    const u = activeBattle.units[activeBattle.selectedUnitIndex];
+    if (!u) return;
+    const cost = getUnitUpgradeCost(u);
+    if (cost === null || activeBattle.money < cost) return;
+    playClick();
+    activeBattle.money -= cost;
+    u.stage += 1;
+    u.cdTimer = 0;
+    renderBattleUnits();
+    updateBattleHud();
+    setBattleToast(`Прокачано до Ур. ${u.stage + 1}! Урон: ${getUnitDamage(u)}`, 2500);
+  });
+
+  sellTowerBtn.addEventListener("click", () => {
+    if (!activeBattle || activeBattle.selectedUnitIndex === null) return;
+    const idx = activeBattle.selectedUnitIndex;
+    const u = activeBattle.units[idx];
+    if (!u) return;
+    playClick();
+    const s = getRarityByKey(u.rarityKey).stats;
+    const spentUpgrades = s.upgradeCosts.slice(0, u.stage).reduce((a, b) => a + b, 0);
+    const refund = Math.round((s.deployCost + spentUpgrades) * 0.7);
+    activeBattle.money += refund;
+    activeBattle.units.splice(idx, 1);
+    activeBattle.selectedUnitIndex = null;
+    renderBattleUnits();
+    updateBattleHud();
+    setBattleToast(`Персонаж продан (+$${refund}).`, 2500);
+  });
+
+  closeTowerBarBtn.addEventListener("click", () => {
+    if (!activeBattle) return;
+    playClick();
+    activeBattle.selectedUnitIndex = null;
+    renderBattleUnits();
+  });
+
+  skipWaveBtn.addEventListener("click", () => {
+    if (!activeBattle || activeBattle.baseHp <= 0 || activeBattle.finished) return;
+    playClick();
+    handleSkipWave();
+  });
+
+  autoSkipToggle.addEventListener("change", () => { playClick(); });
+
+  battleUnitPicker.addEventListener("click", (e) => {
+    const btn = e.target.closest(".pick-unit-btn");
+    if (!btn) return;
+    playClick();
+    selectedDeployRarity = btn.dataset.unitKey;
+    renderBattlePicker();
+  });
+
+  exitBattleBtn.addEventListener("click", () => {
+    playClick();
+    exitBattle();
+  });
+
+  exitEndlessLobbyBtn.addEventListener("click", () => {
+    playClick();
+    closeEndlessLobby();
+  });
+
+  openSetNickBtn.addEventListener("click", () => {
+    playClick();
+    nickInput.value = playerNick;
+    openModal(setNickModal);
+    nickInput.focus();
+  });
+
+  saveNickBtn.addEventListener("click", () => {
+    playClick();
+    const cleaned = nickInput.value.trim();
+    if (cleaned) {
+      playerNick = cleaned;
+      saveGame();
+    }
+    closeModal(setNickModal);
+    renderTop100();
+  });
+
+  nickInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      saveNickBtn.click();
+    }
+  });
+
+  openEndlessRewardBtn.addEventListener("click", () => {
+    playClick();
+    openModal(endlessRewardModal);
+  });
+
+  startEndlessPlayBtn.addEventListener("click", () => {
+    playClick();
+    startBattle(ENDLESS_MAP, "endless");
+  });
+
+  closeSetNickModalBtn.addEventListener("click", () => { playClick(); closeModal(setNickModal); });
+  closeEndlessRewardModalBtn.addEventListener("click", () => { playClick(); closeModal(endlessRewardModal); });
+  setNickModal.addEventListener("click", (e) => { if (e.target === setNickModal) closeModal(setNickModal); });
+  endlessRewardModal.addEventListener("click", (e) => { if (e.target === endlessRewardModal) closeModal(endlessRewardModal); });
+
+  mapsGrid.addEventListener("click", (e) => {
+    const card = e.target.closest(".map-card");
+    if (!card) return;
+    playClick();
+    openDifficultyForMap(card.dataset.mapId);
+  });
+
+  difficultyModal.addEventListener("click", (e) => {
+    if (e.target === difficultyModal) {
+      closeModal(difficultyModal);
+      return;
+    }
+    const btn = e.target.closest(".diff-btn");
+    if (!btn || !pendingMap) return;
+    playClick();
+    startBattle(pendingMap, btn.dataset.diff);
+  });
+
+  closeMapSelectModalBtn.addEventListener("click", () => { playClick(); closeModal(mapSelectModal); });
+  closeDifficultyModalBtn.addEventListener("click", () => { playClick(); closeModal(difficultyModal); });
+
+  inventoryList.addEventListener("click", (e) => {
+    const btn = e.target.closest(".inv-item-btn");
+    if (!btn) return;
+    playClick();
+    openItemStats(btn.dataset.rarityKey);
+  });
+
+  equippedList.addEventListener("click", (e) => {
+    const btn = e.target.closest(".unequip-btn");
+    if (!btn) return;
+    playClick();
+    unequipAt(Number(btn.dataset.equipIndex));
+  });
+
+  equipSelectedBtn.addEventListener("click", () => { playClick(); equipSelected(); });
+  closeSummonModalBtn.addEventListener("click", () => { playClick(); closeModal(summonModal); });
+  closeInventoryModalBtn.addEventListener("click", () => { playClick(); closeModal(inventoryModal); });
+  closeItemStatsModalBtn.addEventListener("click", () => { playClick(); closeModal(itemStatsModal); });
+
+  summonModal.addEventListener("click", (e) => { if (e.target === summonModal) closeModal(summonModal); });
+  inventoryModal.addEventListener("click", (e) => { if (e.target === inventoryModal) closeModal(inventoryModal); });
+  itemStatsModal.addEventListener("click", (e) => { if (e.target === itemStatsModal) closeModal(itemStatsModal); });
+  mapSelectModal.addEventListener("click", (e) => { if (e.target === mapSelectModal) closeModal(mapSelectModal); });
+
+  rollOneBtn.addEventListener("click", () => { doSummon(1, COST_ONE); });
+  rollTenBtn.addEventListener("click", () => { doSummon(10, COST_TEN); });
+
+  document.querySelectorAll("#lobbySvg .btn-zone").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      playClick();
+      btn.classList.add("pressed");
+      setTimeout(() => btn.classList.remove("pressed"), 120);
+
+      const action = btn.dataset.action;
+      if (action === "summon") {
+        openModal(summonModal);
+      } else if (action === "inventory") {
+        renderInventory();
+        openModal(inventoryModal);
+      } else if (action === "normal") {
+        renderMapsModal();
+        openModal(mapSelectModal);
+      } else if (action === "endless") {
+        openEndlessLobby();
+      } else {
+        console.log("Нажата кнопка:", action);
+      }
+    });
+  });
+
+  updateUI();
+</script>
+</body>
+  </html>
